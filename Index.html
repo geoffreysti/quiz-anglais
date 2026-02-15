@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quiz Anglais – Offline</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <!-- Icônes (à la racine, comme sur ta capture) -->
+  <link rel="apple-touch-icon" href="./chatitcone-180.png">
+  <link rel="icon" sizes="192x192" href="./chatitcone-192.png">
+  <link rel="icon" sizes="512x512" href="./chatitcone-512.png">
+
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;background:#0b1020;color:#e8eaf0}
+    header{padding:16px 16px 12px;border-bottom:1px solid #233;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+    h1{margin:0;font-size:18px}
+    .muted{opacity:.75;font-size:13px}
+    main{max-width:920px;margin:0 auto;padding:16px;display:grid;gap:12px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid #2b3a66;font-size:12px}
+    .card{background:#121a33;border:1px solid #243259;border-radius:14px;padding:14px}
+    .q{font-size:20px;line-height:1.35}
+    .opts{display:grid;gap:10px;margin-top:10px}
+    button{border:1px solid #2b3a66;background:#1b2a58;color:#fff;border-radius:12px;padding:12px;cursor:pointer}
+    button:hover{filter:brightness(1.08)}
+    button.correct{background:#0f3b25;border-color:#1f7a43}
+    button.wrong{background:#3a1420;border-color:#9b2a4a}
+    button.ghost{background:#0e1630}
+    button.danger{background:#45151a;border-color:#9b2a4a}
+    select{border:1px solid #2b3a66;background:#0e1630;color:#e8eaf0;border-radius:12px;padding:10px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border-bottom:1px solid #2b3a66;padding:8px;text-align:left;vertical-align:top}
+    th{color:#cbd5ff;font-weight:600}
+    .right{text-align:right}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #2b3a66;border-bottom-width:3px;padding:2px 6px;border-radius:8px;background:#0e1630}
+    .small{font-size:12px}
+  </style>
+</head>
+
+<body>
+<header>
+  <div>
+    <h1>🧠 Quiz Anglais – Offline</h1>
+    <div class="muted">
+      Modes : FR→EN / EN→FR / Mix •
+      Raccourcis : <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> <span class="kbd">4</span> répondre • <span class="kbd">N</span> suivant • <span class="kbd">S</span> stats
+    </div>
+  </div>
+
+  <div class="row">
+    <select id="modeDir">
+      <option value="mix">Mix FR ↔ EN</option>
+      <option value="fr2en">FR → EN</option>
+      <option value="en2fr">EN → FR</option>
+    </select>
+
+    <select id="modePlay" title="Mode de sélection des questions">
+      <option value="smart">Smart (répétition)</option>
+      <option value="random">Aléatoire</option>
+      <option value="norepeat">Sans répétition</option>
+    </select>
+
+    <button id="start">Démarrer</button>
+    <button id="next" disabled>Suivant</button>
+    <button id="toggleStats" class="ghost">Stats</button>
+    <button id="reset" class="danger">Reset</button>
+  </div>
+</header>
+
+<main>
+  <div class="row">
+    <span class="pill" id="progress">0/0</span>
+    <span class="pill" id="score">Score: 0</span>
+    <span class="pill" id="due">À réviser: 0</span>
+    <span class="pill" id="streak">Série: 0</span>
+    <span class="pill" id="offline">Offline: ?</span>
+  </div>
+
+  <section class="card">
+    <div class="q" id="question">Clique sur “Démarrer”.</div>
+    <div class="opts" id="options"></div>
+    <div class="muted small" id="feedback" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card" id="statsCard" style="display:none">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <div style="font-weight:600;color:#cbd5ff">📊 Statistiques par carte</div>
+        <div class="muted small">1 traduction = 1 carte (si plusieurs traductions, plusieurs questions).</div>
+      </div>
+      <button id="exportStats" class="ghost">Exporter</button>
+    </div>
+
+    <div style="overflow:auto;margin-top:10px">
+      <table>
+        <thead>
+          <tr>
+            <th>Mot</th>
+            <th>Traduction</th>
+            <th class="right">Bon</th>
+            <th class="right">Faux</th>
+            <th class="right">%</th>
+            <th>Prochaine révision</th>
+            <th class="right">Série</th>
+          </tr>
+        </thead>
+        <tbody id="statsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="muted small">
+    ✅ Offline : ouvre 1 fois en Wi-Fi, puis mode avion OK (si installé à l’écran d’accueil).
+  </div>
+</main>
+
+<script>
+/* =========================
+   VOCAB (1 traduction = 1 ligne)
+   ========================= */
+const VOCAB = [
+  ["Accès","Access"],
+  ["Accident","Accident"],
+  ["Accident de la route","Road traffic accident"],
+  ["Accident ferroviaire","Railway accident"],
+  ["Accident ferroviaire","Railroad accident"],
+  ["Alarme incendie","Fire alarm"],
+  ["Appartement","Flat"],
+  ["Appartement","Apartment"],
+  ["Appel de secours","Emergency call"],
+  ["Arme à feu","Firearm"],
+  ["Ascenseur","Lift"],
+  ["Ascenseur","Elevator"],
+  ["Attaque terroriste","Terrorist attack"],
+  ["Attentat à la bombe","Bomb attack"],
+  ["Autoroute","Highway"],
+  ["Bâche","Tarpaulin"],
+  ["Bâtiment","Building"],
+  ["Balcon","Balcony"],
+  ["Barrage de gaz / d'eau","Gaz switch"],
+  ["Barrage de gaz / d'eau","Water switch"],
+  ["Bouche d'incendie","Fire hydrant"],
+  ["Bouée de sauvetage","Lifebuoy"],
+  ["Bouée de sauvetage","Lifering"],
+  ["Bouée de sauvetage","Lifebelt"],
+  ["Bouteille de gaz","Gaz bottle"],
+  ["Bouteille de gaz","Gas Cylinder"],
+  ["Brigade de SP","Fire brigade"],
+  ["Cage d'escaliers","Staircase"],
+  ["Cage d'escaliers","Stairwell"],
+  ["Camion","Truck"],
+  ["Camion","Lorry"],
+  ["Camion de pompier","Fire truck"],
+  ["Camion de pompier","Fire engine"],
+  ["Canot de sauvetage","Lifeboat"],
+  ["Casque","Helmet"],
+  ["Caténaire","Catenary"],
+  ["Ceinture","Belt"],
+  ["Centre de Secours","Fire station"],
+  ["Chef d'équipe","Team leader"],
+  ["Chimique","Chemical"],
+  ["Compteur électrique","The electric(ity) meter"],
+  ["Conduite de gaz","Gas pipe"],
+  ["Cuisinière à gaz","Gas cooker"],
+  ["Dangereux","Dangerous"],
+  ["Décombres","Debris"],
+  ["Décontamination","Decontamination"],
+  ["Dégâts","Damage"],
+  ["Disjoncteur","Circuit breaker"],
+  ["Docteur","Doctor"],
+  ["Échelle","Ladder"],
+  ["Éclairage","Lighting"],
+  ["En feu","On fire"],
+  ["Entrepôt","Warehouse"],
+  ["Équipe","Team"],
+  ["Escaliers","Stairs"],
+  ["Étage","Floor"],
+  ["Étincelle","Spark"],
+  ["Explosion","Explosion"],
+  ["Explosion de fumées","Backdraft"],
+  ["Extincteur","Fire extinguisher"],
+  ["Façade","Frontage"],
+  ["Façade","Facade"],
+  ["Fenêtre","Window"],
+  ["Fosse","Pit"],
+  ["Fuite de gaz","Gas leak"],
+  ["Fumée","Smoke"],
+  ["Gant","Glove"],
+  ["Gare","Station"],
+  ["Grenier","Attic"],
+  ["Harnais","Harness"],
+  ["Haut (hauteur)","High"],
+  ["Haute tension","High voltage"],
+  ["Immeuble","Building"],
+  ["Immeuble de grande hauteur","High-rise building"],
+  ["Inondation","Flood"],
+  ["Lance incendie","Nozzle"],
+  ["Lance incendie","Lance"],
+  ["Ligne à haute tension","High-voltage (power) line"],
+  ["Ligne de tuyaux","Hose line"],
+  ["Lit","Bed"],
+  ["Lucarne","Dormer"],
+  ["Machinerie","Machinery"],
+  ["Manomètre","Manometer"],
+  ["Manteau","Coat"],
+  ["Masque","Mask"],
+  ["Mesures de sécurité","Safety measures"],
+  ["Métro","Subway"],
+  ["Métro","Underground"],
+  ["Monte-charge","Hoist"],
+  ["Monte-charge","Goods lift"],
+  ["Mousse","Foam"],
+  ["Mur","Wall"],
+  ["Niveau inférieur","Lower level"],
+  ["Niveau supérieur","Upper level"],
+  ["Otages","Hostages"],
+  ["Pantalon","Pants"],
+  ["Pantalon","Trousers"],
+  ["Parc de stationnement couvert","Covered car park"],
+  ["Pare-brise","Windscreen"],
+  ["Pare-brise","Windshield"],
+  ["Parking","Car park"],
+  ["Périmètre de sécurité","Security perimeter"],
+  ["Périphérique","Ring road"],
+  ["Plafond","Ceiling"],
+  ["Plan","Plan"],
+  ["Plancher","Floor"],
+  ["Pompier","Firefighter"],
+  ["Porte","Door"],
+  ["Porte coupe/pare-feu","Fire door"],
+  ["Porte d'entrée","Front door"],
+  ["Position basse","Low position"],
+  ["Poubelle","Bin"],
+  ["Poubelle","Trash can"],
+  ["Prise (électrique)","Socket"],
+  ["Prise (électrique)","Outlet"],
+  ["Prise (électrique)","Plug"],
+  ["Prompt / Rapide","Swift"],
+  ["Prompt / Rapide","Quick"],
+  ["Rampe d'accès","Access ramp"],
+  ["Refuge / Abri","Refuge"],
+  ["Refuge / Abri","Shelter"],
+  ["Renfort","Reinforcement"],
+  ["Renfort","Backup"],
+  ["Réserve","Storehouse"],
+  ["Risque","Risk"],
+  ["Rue","Street"],
+  ["Route","Road"],
+  ["Salle de bains","Bathroom"],
+  ["Salon","Living-room"],
+  ["SAMU","Emergency service agency"],
+  ["Sauvetage","Rescue"],
+  ["Sortie de secours","Emergency exit"],
+  ["Sous-sol","Basement"],
+  ["Stockage","Store"],
+  ["Stockage","Storage"],
+  ["Substances toxiques","Toxic substances"],
+  ["Table","Table"],
+  ["Terrasse","Terrace"],
+  ["Toit","Roof"],
+  ["Trappe de désenfumage","Smoke vent"],
+  ["Tremblement de terre","Earthquake"],
+  ["Treuil","Winch"],
+  ["Trottoir","Sidewalk"],
+  ["Trottoir","Pavement"],
+  ["Tunnel","Tunnel"],
+  ["Un sauvetage","A rescue"],
+  ["Vapeur","Steam"],
+  ["Vapeur","Vapor"],
+  ["Véhicule","Vehicle"],
+  ["Vélo","Bike"],
+  ["Veste","Jacket"],
+  ["Vestiaire","Locker room"],
+  ["Vestiaire","Cloakroom"],
+  ["Ville","Town"],
+  ["Ville","City"],
+  ["Vitrine","Shop window"],
+  ["Voiture","Car"],
+  ["Voiture électrique","Electric car"],
+  ["Wagon","Wagon"],
+  ["Zone","Zone"],
+  ["Zone","Area"],
+  ["Alcool","Alcohol"],
+  ["Appuyer / presser","To squeeze"],
+  ["Appuyer / presser","Press"],
+  ["Appuyer / presser","Push"],
+  ["Bas","Bottom"],
+  ["Blanchisserie / Lingerie","Laundry"],
+  ["Boutique","Shop"],
+  ["Boutique","Store"],
+  ["Bureau","Desk"],
+  ["Bureau (pièce)","Office"],
+  ["Bus","Bus"],
+  ["Calme","Calm"],
+  ["Calme","Quiet"],
+  ["Canapé","Sofa"],
+  ["Canapé","Couch"],
+  ["Capot","Bonnet"],
+  ["Capot","Hood"],
+  ["Casser","To break"],
+  ["Ce matin","This morning"],
+  ["Chaleur","Heat"],
+  ["Chambre","Bedroom"],
+  ["Chambre de bonne","Garret room"],
+  ["Chaud","Warm"],
+  ["Chaud","Hot"],
+  ["Cheminée","Chimney"],
+  ["Cheminée","Hearth"],
+  ["Cheminée","Fireplace"],
+  ["Chuter","To fall"],
+  ["Coincé","Stuck"],
+  ["Combien","How many"],
+  ["Comment","How"],
+  ["Comportement","Behaviour"],
+  ["Comprendre","To understand"],
+  ["Conduire","To drive"],
+  ["Confidentiel","Classified"],
+  ["Coupure de courant","Power cut"],
+  ["Court-circuit","Short circuit"],
+  ["Cuisine","Kitchen"],
+  ["(Se) déclencher, sonner","To go off"],
+  ["(Se) déclencher, sonner","To trigger"],
+  ["Découper","To cut"],
+  ["Dehors / A l'extérieur","Outdoors"],
+  ["Dehors / A l'extérieur","Outside"],
+  ["Demander","To ask"],
+  ["Déraper / glisser","To skid"],
+  ["Déraper / glisser","Slip"],
+  ["Déraper / glisser","Slide"],
+  ["Donner","To give"],
+  ["Dormir","To sleep"],
+  ["Drap","Sheet"],
+  ["Écrire","To write"],
+  ["(S') Effondrer","To collapse"],
+  ["Église","Church"],
+  ["Entendre","To hear"],
+  ["Épuisé","Exhausted"],
+  ["Éteindre (un feu)","To extinguish"],
+  ["Éteindre (un feu)","To put out"],
+  ["Étroit","Narrow"],
+  ["Évacuer","To evacuate"],
+  ["Exploser","To explode"],
+  ["Extraire","To extract"],
+  ["Fauteuil","Armchair"],
+  ["Fondre","Melt"],
+  ["Froid","Cold"],
+  ["Goutte","Drop"],
+  ["Goutte","Drip"],
+  ["Guider / diriger","To guide"],
+  ["Guider / diriger","To lead"],
+  ["Huile","Oil"],
+  ["Interdit","Forbidden"],
+  ["Itinéraire","Itinerary"],
+  ["Jusqu'à","Until"],
+  ["Jusqu'à","Till"],
+  ["Lent(ement)","Slowly"],
+  ["Lampadaire","Streetlight"],
+  ["Manger","To eat"],
+  ["Une manifestation","A demonstration"],
+  ["Manipuler","To handle"],
+  ["Manipuler","Manipulate"],
+  ["Manœuvrer","To maneuver"],
+  ["Marcher","To walk"],
+  ["Une menace","A threat"],
+  ["Mesurer","To measure"],
+  ["Meurtre","Murder"],
+  ["Monter (à bord)","To get in"],
+  ["Mineur","Minor"],
+  ["Nombreux","Numerous"],
+  ["Nombreux","Many"],
+  ["Ordures / déchets","Garbage"],
+  ["Ordures / déchets","Wastes"],
+  ["Où","Where"],
+  ["Ouvrir","To open"],
+  ["Pardon / Désolé","Sorry"],
+  ["Pendant la nuit (du début à la fin de la nuit)","Overnight"],
+  ["Plus élevé / haut que","Higher than"],
+  ["Plus loin","Farther"],
+  ["Plus loin","Further"],
+  ["Poids","Weight"],
+  ["Pourquoi","Why"],
+  ["Près / proche","Close"],
+  ["Près / proche","Near"],
+  ["Presque","Almost"],
+  ["Profond","Deep"],
+  ["Quand","When"],
+  ["Raccrocher (téléphone)","Hang up"],
+  ["Réclamer, exiger","To demand"],
+  ["Réclamer, exiger","To claim"],
+  ["Règlement","Regulation"],
+  ["Règlement","Rule"],
+  ["Remorque","Trailer"],
+  ["Repos","Rest"],
+  ["Respecter / Obéir","To obey"],
+  ["Règles","Rules"],
+  ["S'accroupir","To squat"],
+  ["S'accroupir","To crouch down"],
+  ["S'agenouiller","To kneel down"],
+  ["Sain et sauf","Safe and sound"],
+  ["S'appuyer contre","To lean against"],
+  ["Se baisser","To bend down"],
+  ["Se calmer","To calm down"],
+  ["Selon / D'après","According to"],
+  ["Se réfugier","To take refuge"],
+  ["S'occuper (de quelqu'un)","To take care of"],
+  ["S'occuper (de quelqu'un)","To look after"],
+  ["Superficie","(Surface) area"],
+  ["S'inquiéter","To worry"],
+  ["Souvent","Often"],
+  ["Supplémentaire","Additional"],
+  ["Témoin","Witness"],
+  ["Touriste","Tourist"],
+  ["Ventiler","To ventilate"],
+  ["Vivre","To live"],
+  ["Voir","To see"]
+];
+
+/* =========================
+   Répétition intelligente + Stats
+   ========================= */
+const LS_STATE = "quiz_anglais_state_v3";
+const now = () => Date.now();
+
+function loadState(){ try { return JSON.parse(localStorage.getItem(LS_STATE) || "{}"); } catch { return {}; } }
+function saveState(st){ localStorage.setItem(LS_STATE, JSON.stringify(st)); }
+
+function cardId(fr,en){ return fr + "||" + en; }
+function getCardState(st, fr, en){
+  const id = cardId(fr,en);
+  if(!st[id]){
+    st[id] = { id, fr, en, seen:0, correct:0, wrong:0, streak:0, ease:2.3, intervalMin:0, due:0 };
+  }
+  return st[id];
+}
+function accuracy(c){
+  const t = c.correct + c.wrong;
+  return t===0 ? 0 : (c.correct/t);
+}
+function fmtDue(ts){
+  if(!ts) return "Nouveau";
+  const diff = ts - now();
+  if(diff <= 0) return "Dû maintenant";
+  const min = Math.round(diff/60000);
+  if(min < 60) return `Dans ${min} min`;
+  const h = Math.round(min/60);
+  if(h < 48) return `Dans ${h} h`;
+  const d = Math.round(h/24);
+  return `Dans ${d} j`;
+}
+// SM-2 simplifié (minutes)
+function schedule(c, ok){
+  c.seen++;
+  if(ok){
+    c.correct++; c.streak++;
+    c.ease = Math.min(2.8, c.ease + 0.05);
+    if(c.intervalMin <= 0) c.intervalMin = 10;            // 10 min
+    else if(c.intervalMin < 24*60) c.intervalMin = 24*60; // 1 jour
+    else c.intervalMin = Math.round(c.intervalMin * c.ease);
+  } else {
+    c.wrong++; c.streak = 0;
+    c.ease = Math.max(1.4, c.ease - 0.20);
+    c.intervalMin = 5; // revient vite
+  }
+  c.due = now() + c.intervalMin * 60 * 1000;
+}
+
+/* =========================
+   Moteur QCM
+   ========================= */
+let state = loadState();
+let queue = [];
+let idx = 0;
+let score = 0;
+let locked = false;
+let current = null;
+
+// Anti-répétition (mode norepeat)
+let recent = [];
+const RECENT_LIMIT = 10;
+
+function pickDistractors(dir, answer){
+  const pool = VOCAB.map(([fr,en]) => dir === "fr2en" ? en : fr);
+  const uniq = [...new Set(pool)].filter(x => x !== answer);
+  uniq.sort(()=>Math.random()-0.5);
+  return uniq.slice(0,3);
+}
+
+function buildQueue(){
+  const cards = VOCAB.map(([fr,en]) => getCardState(state, fr, en));
+  const play = document.getElementById("modePlay").value;
+
+  if(play === "random"){
+    const shuffled = cards.slice().sort(()=>Math.random()-0.5);
+    // petit "décalage" aléatoire pour ne pas recommencer pareil
+    const startAt = Math.floor(Math.random() * Math.min(20, shuffled.length));
+    return shuffled.slice(startAt).concat(shuffled.slice(0,startAt)).slice(0, 30);
+  }
+
+  let due = cards.filter(c => !c.due || c.due <= now());
+  let fresh = cards.filter(c => c.seen === 0);
+
+  due.sort((a,b)=> accuracy(a) - accuracy(b) || ((a.due||0) - (b.due||0)));
+
+  let combined = [...due, ...fresh];
+  if(combined.length === 0){
+    combined = cards.slice().sort((a,b)=> accuracy(a) - accuracy(b) || ((a.due||0) - (b.due||0)));
+  }
+
+  if(play === "norepeat"){
+    combined = combined.filter(c => !recent.includes(c.id));
+    if(combined.length < 10){
+      const rest = cards.filter(c => !combined.includes(c));
+      combined = combined.concat(rest);
+    }
+  }
+
+  combined = combined.slice().sort(()=>Math.random()-0.5);
+  const startAt = Math.floor(Math.random() * Math.min(10, combined.length));
+  return combined.slice(startAt).concat(combined.slice(0, startAt)).slice(0, 30);
+}
+
+function refreshTop(){
+  const cards = VOCAB.map(([fr,en]) => getCardState(state, fr, en));
+  const dueCount = cards.filter(c => !c.due || c.due <= now()).length;
+  document.getElementById("due").textContent = `À réviser: ${dueCount}`;
+}
+
+function makeQuestion(){
+  locked = false;
+  const dirMode = document.getElementById("modeDir").value;
+  const c = queue[idx];
+
+  let dir = dirMode;
+  if(dirMode === "mix") dir = (Math.random()<0.5 ? "fr2en" : "en2fr");
+
+  const prompt = dir === "fr2en"
+    ? `Comment dit-on en anglais : “${c.fr}” ?`
+    : `Que veut dire : “${c.en}” ?`;
+
+  const answer = dir === "fr2en" ? c.en : c.fr;
+  const distract = pickDistractors(dir, answer);
+  const options = [answer, ...distract].sort(()=>Math.random()-0.5);
+
+  current = { c, dir, prompt, answer, options };
+
+  recent.push(c.id);
+  if(recent.length > RECENT_LIMIT) recent.shift();
+
+  document.getElementById("question").textContent = prompt;
+  const opts = document.getElementById("options");
+  opts.innerHTML = "";
+
+  options.forEach((opt, i)=>{
+    const b = document.createElement("button");
+    b.textContent = opt;
+    b.onclick = ()=>choose(i, opt === answer);
+    opts.appendChild(b);
+  });
+
+  document.getElementById("progress").textContent = `${idx+1}/${queue.length}`;
+  document.getElementById("next").disabled = true;
+  document.getElementById("feedback").textContent = "";
+  refreshTop();
+}
+
+function choose(choiceIndex, ok){
+  if(locked) return;
+  locked = true;
+
+  const buttons = [...document.querySelectorAll("#options button")];
+  buttons.forEach(b=>{
+    if(b.textContent === current.answer) b.classList.add("correct");
+  });
+  if(!ok) buttons[choiceIndex].classList.add("wrong");
+
+  schedule(current.c, ok);
+  saveState(state);
+
+  if(ok) score++;
+  document.getElementById("score").textContent = `Score: ${score}`;
+  document.getElementById("streak").textContent = `Série: ${current.c.streak}`;
+  document.getElementById("feedback").textContent =
+    ok ? "✅ Correct." : `❌ Faux. Bonne réponse : ${current.answer}`;
+
+  document.getElementById("next").disabled = false;
+  renderStatsIfOpen();
+}
+
+function next(){
+  idx++;
+  if(idx >= queue.length){
+    alert(`Session terminée ✅\nScore: ${score}/${queue.length}`);
+    document.getElementById("next").disabled = true;
+    return;
+  }
+  makeQuestion();
+}
+
+/* =========================
+   Stats
+   ========================= */
+function renderStats(){
+  const tbody = document.getElementById("statsBody");
+  tbody.innerHTML = "";
+
+  const cards = VOCAB.map(([fr,en]) => getCardState(state, fr, en));
+  cards.sort((a,b)=>{
+    const aDue = (!a.due || a.due <= now()) ? 0 : 1;
+    const bDue = (!b.due || b.due <= now()) ? 0 : 1;
+    return aDue - bDue || (accuracy(a) - accuracy(b)) || ((a.due||0) - (b.due||0));
+  });
+
+  for(const c of cards){
+    const pct = Math.round(accuracy(c)*100);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${c.fr}</td>
+      <td>${c.en}</td>
+      <td class="right">${c.correct}</td>
+      <td class="right">${c.wrong}</td>
+      <td class="right">${pct}%</td>
+      <td>${fmtDue(c.due)}</td>
+      <td class="right">${c.streak}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+function renderStatsIfOpen(){
+  if(document.getElementById("statsCard").style.display !== "none"){
+    renderStats();
+  }
+}
+
+/* =========================
+   UI
+   ========================= */
+document.getElementById("start").onclick = ()=>{
+  state = loadState();
+  score = 0; idx = 0;
+  queue = buildQueue();
+  if(queue.length === 0) return alert("Aucune carte.");
+  document.getElementById("score").textContent = "Score: 0";
+  document.getElementById("next").disabled = true;
+  makeQuestion();
+};
+
+document.getElementById("next").onclick = next;
+
+document.getElementById("toggleStats").onclick = ()=>{
+  const sc = document.getElementById("statsCard");
+  const open = sc.style.display === "none";
+  sc.style.display = open ? "block" : "none";
+  if(open) renderStats();
+};
+
+document.getElementById("exportStats").onclick = ()=>{
+  const cards = VOCAB.map(([fr,en]) => getCardState(state, fr, en));
+  const rows = cards.map(c=>{
+    const pct = Math.round(accuracy(c)*100);
+    return `${c.fr}\t${c.en}\tbon:${c.correct}\tfaux:${c.wrong}\t${pct}%\tdue:${fmtDue(c.due)}\tstreak:${c.streak}`;
+  }).join("\n");
+  navigator.clipboard?.writeText(rows).catch(()=>{});
+  prompt("Copie/colle :", rows);
+};
+
+document.getElementById("reset").onclick = ()=>{
+  if(confirm("Reset complet ? (stats + répétition)")){
+    localStorage.removeItem(LS_STATE);
+    state = loadState();
+    recent = [];
+    alert("Reset OK ✅");
+    document.getElementById("question").textContent = "Clique sur “Démarrer”.";
+    document.getElementById("options").innerHTML = "";
+    document.getElementById("progress").textContent = "0/0";
+    document.getElementById("score").textContent = "Score: 0";
+    document.getElementById("streak").textContent = "Série: 0";
+    document.getElementById("due").textContent = "À réviser: 0";
+    document.getElementById("next").disabled = true;
+  }
+};
+
+// Raccourcis clavier (utile iPad + clavier)
+document.addEventListener("keydown",(e)=>{
+  if(e.key === "n" || e.key === "N") { if(!document.getElementById("next").disabled) next(); }
+  if(e.key === "s" || e.key === "S") document.getElementById("toggleStats").click();
+  const k = ["1","2","3","4"].indexOf(e.key);
+  if(k !== -1){
+    const btns = [...document.querySelectorAll("#options button")];
+    if(btns[k]) btns[k].click();
+  }
+});
+
+// Offline indicator
+function updateOffline(){
+  document.getElementById("offline").textContent = `Offline: ${navigator.onLine ? "non" : "oui"}`;
+}
+window.addEventListener("online", updateOffline);
+window.addEventListener("offline", updateOffline);
+updateOffline();
+refreshTop();
+
+// Service Worker (offline)
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
